@@ -1,0 +1,23 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const pool = require('./db');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get('/saude', async (req, res) => {
+  try {
+    const [linhas] = await pool.query('SELECT COUNT(*) AS total FROM setores');
+    res.json({ status: 'ok', setores: linhas[0].total });
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ status: 'erro', mensagem: 'Falha ao conectar no banco' });
+  }
+});
+
+const porta = process.env.PORT || 3000;
+app.listen(porta, () => {
+  console.log(`Servidor rodando em http://localhost:${porta}`);
+});
