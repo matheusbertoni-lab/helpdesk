@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
-
+const { autenticar } = require('../middleware/autenticar');
 const router = express.Router();
 
 router.post('/registro', async (req, res) => {
@@ -89,5 +89,8 @@ router.post('/login', async (req, res) => {
     console.error(erro);
     res.status(500).json({ mensagem: 'Erro ao fazer login.' });
   }
+});
+router.get('/eu', autenticar, (req, res) => {
+  res.json(req.usuario);
 });
 module.exports = router;
