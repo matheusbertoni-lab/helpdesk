@@ -254,4 +254,63 @@ router.post('/:id/avaliar', autenticar, exigirPerfil('solicitante'), async (req,
     conexao.release();
   }
 });
+router.patch('/:id/reabrir', autenticar, exigirPerfil('solicitante'), async (req, res) => {
+  const id = Number(req.params.id);
+  const { motivo } = req.body;
+
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+  if (typeof motivo !== 'string' || !motivo.trim() || motivo.trim().length > 2000) {
+    return res.status(400).json({ mensagem: 'Explique o motivo (até 2000 caracteres).' });
+  }
+
+  const conexao = await pool.getConnection();
+  try {
+    await conexao.beginTransaction();
+
+    const [resultado] = await conexao.query(
+      `UPDATE chamados SET status = 'em_atendimento', resolvido_em = NULL
+        WHERE id = ? AND solicitante_id = ? AND status = 'resolvido'
+          AND NOT EXISTS (SELECT 1 FROM avaliacoes WHERE chamado_id = ?)`,
+      [id, req.usuario.id, id]
+    );
+
+    if (resultado.affectedRows === 0) {
+      await conexao.rollback();
+      const [linhas] = await pool.query(
+        `SELECT c.status,
+                (SELECT COUNT(*) FROM avaliacoes a WHERE a.chamado_id = c.id) AS avaliado
+           FROM chamados c
+          WHERE c.id = ? AND c.solicitante_id = ?`,
+        [id, req.usuario.id]
+      );
+      if (linhas.length === 0) {
+        return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+      }
+      if (linhas[0].status !== 'resolvido') {
+        return res.status(409).json({ mensagem: 'Só chamados resolvidos podem ser reabertos.' });
+      }
+      return res.status(409).json({ mensagem: 'Este chamado já foi avaliado e não pode ser reaberto.' });
+    }
+
+    await conexao.query(
+      'INSERT INTO comentarios (chamado_id, usuario_id, texto) VALUES (?, ?, ?)',
+      [id, req.usuario.id, `Chamado reaberto: ${motivo.trim()}`]
+    );
+    await conexao.query(
+      'INSERT INTO historico (chamado_id, usuario_id, acao) VALUES (?, ?, ?)',
+      [id, req.usuario.id, 'Chamado reaberto']
+    );
+
+    await conexao.commit();
+    res.json({ id, status: 'em_atendimento' });
+  } catch (erro) {
+    await conexao.rollback();
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao reabrir o chamado.' });
+  } finally {
+    conexao.release();
+  }
+});
 module.exports = router;
