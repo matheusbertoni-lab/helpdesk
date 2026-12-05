@@ -202,4 +202,56 @@ router.patch('/:id/resolver', autenticar, exigirPerfil('tecnico', 'administrador
     conexao.release();
   }
 });
+router.post('/:id/avaliar', autenticar, exigirPerfil('solicitante'), async (req, res) => {
+  const id = Number(req.params.id);
+  const { nota, comentario } = req.body;
+
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+  if (!Number.isInteger(nota) || nota < 1 || nota > 5) {
+    return res.status(400).json({ mensagem: 'A nota deve ser um número inteiro de 1 a 5.' });
+  }
+  if (comentario !== undefined && (typeof comentario !== 'string' || comentario.length > 1000)) {
+    return res.status(400).json({ mensagem: 'O comentário deve ter até 1000 caracteres.' });
+  }
+  const texto = typeof comentario === 'string' && comentario.trim() ? comentario.trim() : null;
+
+  const [linhas] = await pool.query(
+    'SELECT status FROM chamados WHERE id = ? AND solicitante_id = ?',
+    [id, req.usuario.id]
+  );
+  if (linhas.length === 0) {
+    return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+  }
+  if (linhas[0].status !== 'resolvido') {
+    return res.status(409).json({ mensagem: 'Só é possível avaliar chamados resolvidos.' });
+  }
+
+  const conexao = await pool.getConnection();
+  try {
+    await conexao.beginTransaction();
+
+    await conexao.query(
+      'INSERT INTO avaliacoes (chamado_id, nota, comentario) VALUES (?, ?, ?)',
+      [id, nota, texto]
+    );
+    await conexao.query(
+      'INSERT INTO historico (chamado_id, usuario_id, acao) VALUES (?, ?, ?)',
+      [id, req.usuario.id, 'Atendimento avaliado']
+    );
+
+    await conexao.commit();
+    res.status(201).json({ chamado_id: id, nota });
+  } catch (erro) {
+    await conexao.rollback();
+    if (erro.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ mensagem: 'Este chamado já foi avaliado.' });
+    }
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao registrar a avaliação.' });
+  } finally {
+    conexao.release();
+  }
+});
 module.exports = router;
