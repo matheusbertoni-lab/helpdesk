@@ -149,4 +149,57 @@ router.patch('/:id/assumir', autenticar, exigirPerfil('tecnico', 'administrador'
     conexao.release();
   }
 });
+router.patch('/:id/resolver', autenticar, exigirPerfil('tecnico', 'administrador'), async (req, res) => {
+  const id = Number(req.params.id);
+  const { solucao } = req.body;
+
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+  if (typeof solucao !== 'string' || !solucao.trim() || solucao.trim().length > 2000) {
+    return res.status(400).json({ mensagem: 'Descreva a solução (até 2000 caracteres).' });
+  }
+
+  const conexao = await pool.getConnection();
+  try {
+    await conexao.beginTransaction();
+
+    const [resultado] = await conexao.query(
+      `UPDATE chamados SET status = 'resolvido', resolvido_em = NOW()
+        WHERE id = ? AND status = 'em_atendimento'
+          AND (tecnico_id = ? OR ? = 'administrador')`,
+      [id, req.usuario.id, req.usuario.perfil]
+    );
+
+    if (resultado.affectedRows === 0) {
+      await conexao.rollback();
+      const [linhas] = await pool.query('SELECT status FROM chamados WHERE id = ?', [id]);
+      if (linhas.length === 0) {
+        return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+      }
+      if (linhas[0].status !== 'em_atendimento') {
+        return res.status(409).json({ mensagem: 'Este chamado não está em atendimento.' });
+      }
+      return res.status(403).json({ mensagem: 'Só o técnico responsável pode resolver este chamado.' });
+    }
+
+    await conexao.query(
+      'INSERT INTO comentarios (chamado_id, usuario_id, texto) VALUES (?, ?, ?)',
+      [id, req.usuario.id, solucao.trim()]
+    );
+    await conexao.query(
+      'INSERT INTO historico (chamado_id, usuario_id, acao) VALUES (?, ?, ?)',
+      [id, req.usuario.id, 'Chamado resolvido']
+    );
+
+    await conexao.commit();
+    res.json({ id, status: 'resolvido' });
+  } catch (erro) {
+    await conexao.rollback();
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao resolver o chamado.' });
+  } finally {
+    conexao.release();
+  }
+});
 module.exports = router;
