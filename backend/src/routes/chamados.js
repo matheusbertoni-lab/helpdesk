@@ -1,6 +1,6 @@
 const express = require('express');
 const pool = require('../db');
-const { autenticar } = require('../middleware/autenticar');
+const { autenticar, exigirPerfil } = require('../middleware/autenticar');
 
 const router = express.Router();
 
@@ -108,6 +108,45 @@ router.get('/', autenticar, async (req, res) => {
   } catch (erro) {
     console.error(erro);
     res.status(500).json({ mensagem: 'Erro ao listar chamados.' });
+  }
+});
+router.patch('/:id/assumir', autenticar, exigirPerfil('tecnico', 'administrador'), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+
+  const conexao = await pool.getConnection();
+  try {
+    await conexao.beginTransaction();
+
+    const [resultado] = await conexao.query(
+      "UPDATE chamados SET status = 'em_atendimento', tecnico_id = ? WHERE id = ? AND status = 'aberto'",
+      [req.usuario.id, id]
+    );
+
+    if (resultado.affectedRows === 0) {
+      await conexao.rollback();
+      const [existe] = await pool.query('SELECT id FROM chamados WHERE id = ?', [id]);
+      if (existe.length === 0) {
+        return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+      }
+      return res.status(409).json({ mensagem: 'Este chamado não está mais aberto.' });
+    }
+
+    await conexao.query(
+      'INSERT INTO historico (chamado_id, usuario_id, acao) VALUES (?, ?, ?)',
+      [id, req.usuario.id, 'Chamado assumido']
+    );
+
+    await conexao.commit();
+    res.json({ id, status: 'em_atendimento', tecnico: req.usuario.nome });
+  } catch (erro) {
+    await conexao.rollback();
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao assumir o chamado.' });
+  } finally {
+    conexao.release();
   }
 });
 module.exports = router;
