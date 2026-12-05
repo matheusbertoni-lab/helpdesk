@@ -67,4 +67,47 @@ router.post('/', autenticar, async (req, res) => {
   }
 });
 
+router.get('/', autenticar, async (req, res) => {
+  const { status } = req.query;
+  const STATUS_VALIDOS = ['aberto', 'em_atendimento', 'resolvido'];
+
+  if (status !== undefined && !STATUS_VALIDOS.includes(status)) {
+    return res.status(400).json({ mensagem: 'Status inválido.' });
+  }
+
+  const condicoes = [];
+  const valores = [];
+
+  if (req.usuario.perfil === 'solicitante') {
+    condicoes.push('c.solicitante_id = ?');
+    valores.push(req.usuario.id);
+  }
+  if (status) {
+    condicoes.push('c.status = ?');
+    valores.push(status);
+  }
+
+  const where = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
+
+  try {
+    const [linhas] = await pool.query(
+      `SELECT c.id, c.titulo, c.status, c.prioridade, c.criado_em, c.prazo_limite,
+              (c.status <> 'resolvido' AND c.prazo_limite < NOW()) AS atrasado,
+              cat.nome AS categoria,
+              sol.nome AS solicitante,
+              tec.nome AS tecnico
+         FROM chamados c
+         JOIN categorias cat ON cat.id = c.categoria_id
+         JOIN usuarios sol ON sol.id = c.solicitante_id
+         LEFT JOIN usuarios tec ON tec.id = c.tecnico_id
+         ${where}
+         ORDER BY c.criado_em DESC`,
+      valores
+    );
+    res.json(linhas.map((l) => ({ ...l, atrasado: Boolean(l.atrasado) })));
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao listar chamados.' });
+  }
+});
 module.exports = router;
