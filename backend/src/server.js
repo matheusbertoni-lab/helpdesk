@@ -23,3 +23,5 @@ app.listen(porta, () => {
 });
 const authRoutes = require('./routes/auth');
 app.use('/auth', authRoutes);
+const chamadosRoutes = require('./routes/chamados');
+app.use('/chamados', chamadosRoutes);
