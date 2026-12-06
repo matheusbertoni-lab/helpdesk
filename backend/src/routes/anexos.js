@@ -117,4 +117,62 @@ router.post('/:id/anexos', autenticar, receberArquivo, async (req, res) => {
   }
 });
 
+async function podeVerChamado(id, usuario) {
+  const [linhas] = await pool.query('SELECT solicitante_id FROM chamados WHERE id = ?', [id]);
+  if (linhas.length === 0) return false;
+  return usuario.perfil !== 'solicitante' || linhas[0].solicitante_id === usuario.id;
+}
+
+router.get('/:id/anexos', autenticar, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+
+  try {
+    if (!(await podeVerChamado(id, req.usuario))) {
+      return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+    }
+    const [anexos] = await pool.query(
+      'SELECT id, nome_original, tipo, tamanho, enviado_em FROM anexos WHERE chamado_id = ? ORDER BY id',
+      [id]
+    );
+    res.json(anexos);
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao listar os anexos.' });
+  }
+});
+
+router.get('/:id/anexos/:anexoId', autenticar, async (req, res) => {
+  const id = Number(req.params.id);
+  const anexoId = Number(req.params.anexoId);
+  if (!Number.isInteger(id) || !Number.isInteger(anexoId)) {
+    return res.status(400).json({ mensagem: 'Anexo inválido.' });
+  }
+
+  try {
+    if (!(await podeVerChamado(id, req.usuario))) {
+      return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+    }
+    const [linhas] = await pool.query(
+      'SELECT nome_original, caminho FROM anexos WHERE id = ? AND chamado_id = ?',
+      [anexoId, id]
+    );
+    if (linhas.length === 0) {
+      return res.status(404).json({ mensagem: 'Anexo não encontrado.' });
+    }
+
+    const arquivo = path.join(PASTA_UPLOADS, path.basename(linhas[0].caminho));
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.download(arquivo, linhas[0].nome_original, (erro) => {
+      if (erro && !res.headersSent) {
+        res.status(404).json({ mensagem: 'Arquivo não encontrado.' });
+      }
+    });
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao baixar o anexo.' });
+  }
+});
 module.exports = router;
