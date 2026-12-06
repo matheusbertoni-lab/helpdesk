@@ -25,3 +25,5 @@ const authRoutes = require('./routes/auth');
 app.use('/auth', authRoutes);
 const chamadosRoutes = require('./routes/chamados');
 app.use('/chamados', chamadosRoutes);
+const anexosRoutes = require('./routes/anexos');
+app.use('/chamados', anexosRoutes);
