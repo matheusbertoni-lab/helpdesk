@@ -29,3 +29,18 @@ const anexosRoutes = require('./routes/anexos');
 app.use('/chamados', anexosRoutes);
 const comentariosRoutes = require('./routes/comentarios');
 app.use('/chamados', comentariosRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ mensagem: 'Rota não encontrada.' });
+});
+
+app.use((erro, req, res, next) => {
+  if (erro.type === 'entity.parse.failed') {
+    return res.status(400).json({ mensagem: 'JSON inválido.' });
+  }
+  if (erro.type === 'entity.too.large') {
+    return res.status(413).json({ mensagem: 'Requisição grande demais.' });
+  }
+  console.error(erro);
+  res.status(500).json({ mensagem: 'Erro interno do servidor.' });
+});
