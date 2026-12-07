@@ -99,4 +99,58 @@ router.patch('/usuarios/:id/ativo', async (req, res) => {
   }
 });
 
+function rotasDeNomes(caminho, tabela, rotulo) {
+  router.post(`/${caminho}`, async (req, res) => {
+    const { nome } = req.body;
+    if (typeof nome !== 'string' || !nome.trim() || nome.trim().length > 100) {
+      return res.status(400).json({ mensagem: 'Informe o nome (até 100 caracteres).' });
+    }
+
+    try {
+      const [resultado] = await pool.query(`INSERT INTO ${tabela} (nome) VALUES (?)`, [
+        nome.trim(),
+      ]);
+      res.status(201).json({ id: resultado.insertId, nome: nome.trim() });
+    } catch (erro) {
+      if (erro.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({ mensagem: `Já existe ${rotulo} com esse nome.` });
+      }
+      console.error(erro);
+      res.status(500).json({ mensagem: 'Erro ao cadastrar.' });
+    }
+  });
+
+  router.patch(`/${caminho}/:id`, async (req, res) => {
+    const id = Number(req.params.id);
+    const { nome } = req.body;
+
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ mensagem: 'Identificador inválido.' });
+    }
+    if (typeof nome !== 'string' || !nome.trim() || nome.trim().length > 100) {
+      return res.status(400).json({ mensagem: 'Informe o nome (até 100 caracteres).' });
+    }
+
+    try {
+      const [resultado] = await pool.query(`UPDATE ${tabela} SET nome = ? WHERE id = ?`, [
+        nome.trim(),
+        id,
+      ]);
+      if (resultado.affectedRows === 0) {
+        return res.status(404).json({ mensagem: 'Não encontrado.' });
+      }
+      res.json({ id, nome: nome.trim() });
+    } catch (erro) {
+      if (erro.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({ mensagem: `Já existe ${rotulo} com esse nome.` });
+      }
+      console.error(erro);
+      res.status(500).json({ mensagem: 'Erro ao atualizar.' });
+    }
+  });
+}
+
+rotasDeNomes('setores', 'setores', 'um setor');
+rotasDeNomes('categorias', 'categorias', 'uma categoria');
+
 module.exports = router;
