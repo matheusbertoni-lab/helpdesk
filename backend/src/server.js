@@ -27,3 +27,5 @@ const chamadosRoutes = require('./routes/chamados');
 app.use('/chamados', chamadosRoutes);
 const anexosRoutes = require('./routes/anexos');
 app.use('/chamados', anexosRoutes);
+const comentariosRoutes = require('./routes/comentarios');
+app.use('/chamados', comentariosRoutes);

@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const pool = require('../db');
 const { autenticar } = require('../middleware/autenticar');
-
+const { podeVerChamado } = require('../permissoes');
 const router = express.Router();
 
 const PASTA_UPLOADS = path.join(__dirname, '..', '..', 'uploads');
@@ -116,12 +116,6 @@ router.post('/:id/anexos', autenticar, receberArquivo, async (req, res) => {
     res.status(500).json({ mensagem: 'Erro ao salvar o anexo.' });
   }
 });
-
-async function podeVerChamado(id, usuario) {
-  const [linhas] = await pool.query('SELECT solicitante_id FROM chamados WHERE id = ?', [id]);
-  if (linhas.length === 0) return false;
-  return usuario.perfil !== 'solicitante' || linhas[0].solicitante_id === usuario.id;
-}
 
 router.get('/:id/anexos', autenticar, async (req, res) => {
   const id = Number(req.params.id);
