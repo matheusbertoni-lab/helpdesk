@@ -153,4 +153,57 @@ function rotasDeNomes(caminho, tabela, rotulo) {
 rotasDeNomes('setores', 'setores', 'um setor');
 rotasDeNomes('categorias', 'categorias', 'uma categoria');
 
+router.get('/painel', async (req, res) => {
+  try {
+    const consultas = await Promise.all([
+      pool.query('SELECT status AS chave, COUNT(*) AS total FROM chamados GROUP BY status'),
+      pool.query('SELECT prioridade AS chave, COUNT(*) AS total FROM chamados GROUP BY prioridade'),
+      pool.query(
+        `SELECT cat.nome AS categoria, COUNT(*) AS total
+           FROM chamados c
+           JOIN categorias cat ON cat.id = c.categoria_id
+          GROUP BY cat.id, cat.nome
+          ORDER BY total DESC, cat.nome`
+      ),
+      pool.query(
+        "SELECT COUNT(*) AS total FROM chamados WHERE status <> 'resolvido' AND prazo_limite < NOW()"
+      ),
+      pool.query(
+        `SELECT AVG(TIMESTAMPDIFF(MINUTE, criado_em, resolvido_em)) AS minutos
+           FROM chamados
+          WHERE resolvido_em IS NOT NULL`
+      ),
+      pool.query('SELECT COUNT(*) AS total, AVG(nota) AS media FROM avaliacoes'),
+    ]);
+    const [status, prioridade, categorias, atrasados, tempo, avaliacoes] = consultas.map(
+      ([linhas]) => linhas
+    );
+
+    const contar = (linhas, chaves) =>
+      Object.fromEntries(
+        chaves.map((chave) => [chave, Number(linhas.find((l) => l.chave === chave)?.total ?? 0)])
+      );
+
+    const porStatus = contar(status, ['aberto', 'em_atendimento', 'resolvido']);
+    const minutos = tempo[0].minutos;
+    const media = avaliacoes[0].media;
+
+    res.json({
+      total: Object.values(porStatus).reduce((soma, n) => soma + n, 0),
+      porStatus,
+      atrasados: Number(atrasados[0].total),
+      porPrioridade: contar(prioridade, ['alta', 'media', 'baixa']),
+      porCategoria: categorias.map((c) => ({ categoria: c.categoria, total: Number(c.total) })),
+      tempoMedioResolucaoHoras: minutos === null ? null : Math.round((Number(minutos) / 60) * 10) / 10,
+      avaliacoes: {
+        total: Number(avaliacoes[0].total),
+        notaMedia: media === null ? null : Math.round(Number(media) * 100) / 100,
+      },
+    });
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao montar o painel.' });
+  }
+});
+
 module.exports = router;
