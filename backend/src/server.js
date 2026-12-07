@@ -31,7 +31,8 @@ const comentariosRoutes = require('./routes/comentarios');
 app.use('/chamados', comentariosRoutes);
 const apoioRoutes = require('./routes/apoio');
 app.use('/', apoioRoutes);
-
+const adminRoutes = require('./routes/admin');
+app.use('/admin', adminRoutes);
 app.use((req, res) => {
   res.status(404).json({ mensagem: 'Rota não encontrada.' });
 });
