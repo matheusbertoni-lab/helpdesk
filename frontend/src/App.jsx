@@ -1,15 +1,34 @@
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
+import RotaProtegida from './auth/RotaProtegida';
+import { useAuth } from './auth/contexto';
 import Chamados from './paginas/Chamados';
 import Login from './paginas/Login';
 
 export default function App() {
+  const { usuario, sair } = useAuth();
+  const navegar = useNavigate();
+
+  function aoSair() {
+    sair();
+    navegar('/entrar');
+  }
+
   return (
     <>
       <nav>
-        <Link to="/">Chamados</Link> | <Link to="/entrar">Entrar</Link>
+        {usuario ? (
+          <>
+            <Link to="/">Chamados</Link> | <span>{usuario.nome}</span> |{' '}
+            <button onClick={aoSair}>Sair</button>
+          </>
+        ) : (
+          <Link to="/entrar">Entrar</Link>
+        )}
       </nav>
       <Routes>
-        <Route path="/" element={<Chamados />} />
+        <Route element={<RotaProtegida />}>
+          <Route path="/" element={<Chamados />} />
+        </Route>
         <Route path="/entrar" element={<Login />} />
         <Route path="*" element={<p>Página não encontrada.</p>} />
       </Routes>
