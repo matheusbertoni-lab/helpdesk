@@ -1,21 +1,18 @@
-import { useEffect, useState } from 'react';
-
-const API = import.meta.env.VITE_API_URL;
+import { Link, Route, Routes } from 'react-router-dom';
+import Chamados from './paginas/Chamados';
+import Login from './paginas/Login';
 
 export default function App() {
-  const [estado, setEstado] = useState('verificando...');
-
-  useEffect(() => {
-    fetch(`${API}/saude`)
-      .then((resposta) => resposta.json())
-      .then((dados) => setEstado(`servidor conectado (${dados.setores} setores)`))
-      .catch(() => setEstado('servidor fora do ar'));
-  }, []);
-
   return (
-    <main>
-      <h1>Helpdesk</h1>
-      <p>Estado da API: {estado}</p>
-    </main>
+    <>
+      <nav>
+        <Link to="/">Chamados</Link> | <Link to="/entrar">Entrar</Link>
+      </nav>
+      <Routes>
+        <Route path="/" element={<Chamados />} />
+        <Route path="/entrar" element={<Login />} />
+        <Route path="*" element={<p>Página não encontrada.</p>} />
+      </Routes>
+    </>
   );
 }
