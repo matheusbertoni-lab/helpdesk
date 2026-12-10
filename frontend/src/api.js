@@ -38,3 +38,47 @@ export async function api(caminho, { metodo = 'GET', corpo } = {}) {
   }
   return dados;
 }
+
+export async function enviarArquivo(caminho, arquivo) {
+  const dados = new FormData();
+  dados.append('arquivo', arquivo);
+
+  let resposta;
+  try {
+    resposta = await fetch(`${API}${caminho}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${lerToken()}` },
+      body: dados,
+    });
+  } catch {
+    throw new Error('Não foi possível falar com o servidor.');
+  }
+
+  const corpo = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    const erro = new Error(corpo?.mensagem || 'Erro inesperado.');
+    erro.status = resposta.status;
+    throw erro;
+  }
+  return corpo;
+}
+
+export async function baixarArquivo(caminho, nome) {
+  let resposta;
+  try {
+    resposta = await fetch(`${API}${caminho}`, {
+      headers: { Authorization: `Bearer ${lerToken()}` },
+    });
+  } catch {
+    throw new Error('Não foi possível falar com o servidor.');
+  }
+  if (!resposta.ok) throw new Error('Não foi possível baixar o anexo.');
+
+  const arquivo = await resposta.blob();
+  const endereco = URL.createObjectURL(arquivo);
+  const link = document.createElement('a');
+  link.href = endereco;
+  link.download = nome;
+  link.click();
+  URL.revokeObjectURL(endereco);
+}

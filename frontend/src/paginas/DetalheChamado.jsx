@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, baixarArquivo, enviarArquivo } from '../api';
+import { useAuth } from '../auth/contexto';
 
 const ROTULO_STATUS = {
   aberto: 'Aberto',
@@ -13,23 +14,39 @@ function formatarData(texto) {
   return new Date(texto).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+function formatarTamanho(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export default function DetalheChamado() {
   const { id } = useParams();
+  const { usuario } = useAuth();
   const [chamado, setChamado] = useState(null);
   const [comentarios, setComentarios] = useState([]);
+  const [anexos, setAnexos] = useState([]);
   const [erro, setErro] = useState('');
+  const [erroAcao, setErroAcao] = useState('');
+  const [ocupado, setOcupado] = useState(false);
   const [versao, setVersao] = useState(0);
   const [texto, setTexto] = useState('');
-  const [erroComentario, setErroComentario] = useState('');
-  const [enviando, setEnviando] = useState(false);
+  const [solucao, setSolucao] = useState('');
+  const [nota, setNota] = useState('5');
+  const [comentarioAvaliacao, setComentarioAvaliacao] = useState('');
+  const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
     let ativo = true;
-    Promise.all([api(`/chamados/${id}`), api(`/chamados/${id}/comentarios`)])
-      .then(([dados, conversa]) => {
+    Promise.all([
+      api(`/chamados/${id}`),
+      api(`/chamados/${id}/comentarios`),
+      api(`/chamados/${id}/anexos`),
+    ])
+      .then(([dados, conversa, arquivos]) => {
         if (!ativo) return;
         setChamado(dados);
         setComentarios(conversa);
+        setAnexos(arquivos);
         setErro('');
       })
       .catch((e) => {
@@ -40,19 +57,30 @@ export default function DetalheChamado() {
     };
   }, [id, versao]);
 
-  async function comentar(evento) {
-    evento.preventDefault();
-    setErroComentario('');
-    setEnviando(true);
+  async function executar(acao) {
+    setErroAcao('');
+    setOcupado(true);
     try {
-      await api(`/chamados/${id}/comentarios`, { metodo: 'POST', corpo: { texto } });
-      setTexto('');
+      await acao();
       setVersao((v) => v + 1);
     } catch (e) {
-      setErroComentario(e.message);
+      setErroAcao(e.message);
     } finally {
-      setEnviando(false);
+      setOcupado(false);
     }
+  }
+
+  function aoEnviar(acao) {
+    return (evento) => {
+      evento.preventDefault();
+      executar(acao);
+    };
+  }
+
+  function aoEscolherArquivo(evento) {
+    const arquivo = evento.target.files[0];
+    evento.target.value = '';
+    if (arquivo) executar(() => enviarArquivo(`/chamados/${id}/anexos`, arquivo));
   }
 
   if (erro && !chamado) {
@@ -65,6 +93,19 @@ export default function DetalheChamado() {
   }
   if (!chamado) return <main>Carregando...</main>;
 
+  const ehEquipe = usuario.perfil !== 'solicitante';
+  const ehDono = chamado.solicitante_id === usuario.id;
+  const podeAssumir = chamado.status === 'aberto' && ehEquipe;
+  const podeResolver =
+    chamado.status === 'em_atendimento' &&
+    (usuario.perfil === 'administrador' || chamado.tecnico_id === usuario.id);
+  const podeAvaliarOuReabrir =
+    chamado.status === 'resolvido' &&
+    usuario.perfil === 'solicitante' &&
+    ehDono &&
+    !chamado.avaliacao;
+  const temAcao = podeAssumir || podeResolver || podeAvaliarOuReabrir;
+
   return (
     <main>
       <p>
@@ -74,9 +115,8 @@ export default function DetalheChamado() {
         #{chamado.id} {chamado.titulo}
       </h1>
       <p>
-        <strong>Status:</strong> {ROTULO_STATUS[chamado.status]} |{' '}
-        <strong>Prioridade:</strong> {ROTULO_PRIORIDADE[chamado.prioridade]} |{' '}
-        <strong>Categoria:</strong> {chamado.categoria}
+        <strong>Status:</strong> {ROTULO_STATUS[chamado.status]} | <strong>Prioridade:</strong>{' '}
+        {ROTULO_PRIORIDADE[chamado.prioridade]} | <strong>Categoria:</strong> {chamado.categoria}
       </p>
       <p>
         <strong>Solicitante:</strong> {chamado.solicitante} ({chamado.setor}) |{' '}
@@ -94,8 +134,148 @@ export default function DetalheChamado() {
         )}
       </p>
 
+      {erroAcao && <p role="alert">{erroAcao}</p>}
+
       <h2>Descrição</h2>
       <p style={{ whiteSpace: 'pre-wrap' }}>{chamado.descricao}</p>
+
+      {temAcao && <h2>Ações</h2>}
+
+      {podeAssumir && (
+        <p>
+          <button
+            disabled={ocupado}
+            onClick={() => executar(() => api(`/chamados/${id}/assumir`, { metodo: 'PATCH' }))}
+          >
+            Assumir este chamado
+          </button>
+        </p>
+      )}
+
+      {podeResolver && (
+        <form
+          onSubmit={aoEnviar(async () => {
+            await api(`/chamados/${id}/resolver`, { metodo: 'PATCH', corpo: { solucao } });
+            setSolucao('');
+          })}
+        >
+          <p>
+            <label>
+              Solução aplicada
+              <br />
+              <textarea
+                value={solucao}
+                onChange={(e) => setSolucao(e.target.value)}
+                rows={4}
+                cols={50}
+                maxLength={2000}
+                required
+              />
+            </label>
+          </p>
+          <button type="submit" disabled={ocupado}>
+            Marcar como resolvido
+          </button>
+        </form>
+      )}
+
+      {podeAvaliarOuReabrir && (
+        <>
+          <form
+            onSubmit={aoEnviar(() =>
+              api(`/chamados/${id}/avaliar`, {
+                metodo: 'POST',
+                corpo: { nota: Number(nota), comentario: comentarioAvaliacao },
+              })
+            )}
+          >
+            <h3>Avaliar o atendimento</h3>
+            <p>
+              <label>
+                Nota{' '}
+                <select value={nota} onChange={(e) => setNota(e.target.value)}>
+                  <option value="5">5 - Excelente</option>
+                  <option value="4">4 - Bom</option>
+                  <option value="3">3 - Regular</option>
+                  <option value="2">2 - Ruim</option>
+                  <option value="1">1 - Péssimo</option>
+                </select>
+              </label>
+            </p>
+            <p>
+              <label>
+                Comentário (opcional)
+                <br />
+                <textarea
+                  value={comentarioAvaliacao}
+                  onChange={(e) => setComentarioAvaliacao(e.target.value)}
+                  rows={3}
+                  cols={50}
+                  maxLength={1000}
+                />
+              </label>
+            </p>
+            <button type="submit" disabled={ocupado}>
+              Enviar avaliação
+            </button>
+          </form>
+
+          <form
+            onSubmit={aoEnviar(async () => {
+              await api(`/chamados/${id}/reabrir`, { metodo: 'PATCH', corpo: { motivo } });
+              setMotivo('');
+            })}
+          >
+            <h3>Não resolveu? Reabrir o chamado</h3>
+            <p>
+              <label>
+                Motivo
+                <br />
+                <textarea
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  rows={3}
+                  cols={50}
+                  maxLength={2000}
+                  required
+                />
+              </label>
+            </p>
+            <button type="submit" disabled={ocupado}>
+              Reabrir chamado
+            </button>
+          </form>
+        </>
+      )}
+
+      <h2>Anexos</h2>
+      {anexos.length === 0 && <p>Nenhum anexo.</p>}
+      <ul>
+        {anexos.map((a) => (
+          <li key={a.id}>
+            {a.nome_original} ({formatarTamanho(a.tamanho)}){' '}
+            <button
+              disabled={ocupado}
+              onClick={() =>
+                executar(() => baixarArquivo(`/chamados/${id}/anexos/${a.id}`, a.nome_original))
+              }
+            >
+              Baixar
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <label>
+          Anexar arquivo (PNG, JPG, WEBP ou PDF, até 5 MB){' '}
+          <input
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,.pdf"
+            onChange={aoEscolherArquivo}
+            disabled={ocupado}
+          />
+        </label>
+      </p>
 
       {chamado.avaliacao && (
         <>
@@ -119,7 +299,12 @@ export default function DetalheChamado() {
       {chamado.status === 'resolvido' ? (
         <p>Este chamado está resolvido. Para comentar, ele precisa ser reaberto.</p>
       ) : (
-        <form onSubmit={comentar}>
+        <form
+          onSubmit={aoEnviar(async () => {
+            await api(`/chamados/${id}/comentarios`, { metodo: 'POST', corpo: { texto } });
+            setTexto('');
+          })}
+        >
           <p>
             <label>
               Novo comentário
@@ -134,9 +319,8 @@ export default function DetalheChamado() {
               />
             </label>
           </p>
-          {erroComentario && <p role="alert">{erroComentario}</p>}
-          <button type="submit" disabled={enviando}>
-            {enviando ? 'Enviando...' : 'Comentar'}
+          <button type="submit" disabled={ocupado}>
+            Comentar
           </button>
         </form>
       )}

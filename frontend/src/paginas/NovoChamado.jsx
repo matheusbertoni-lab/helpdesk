@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, enviarArquivo } from '../api';
+
+const TAMANHO_MAXIMO = 5 * 1024 * 1024;
+const MAXIMO_ANEXOS = 10;
 
 export default function NovoChamado() {
   const navegar = useNavigate();
@@ -9,7 +12,9 @@ export default function NovoChamado() {
   const [descricao, setDescricao] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
   const [prioridade, setPrioridade] = useState('media');
+  const [arquivos, setArquivos] = useState([]);
   const [erro, setErro] = useState('');
+  const [criado, setCriado] = useState(null);
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
@@ -21,18 +26,40 @@ export default function NovoChamado() {
   async function aoEnviar(evento) {
     evento.preventDefault();
     setErro('');
+
+    if (arquivos.length > MAXIMO_ANEXOS) {
+      setErro(`Selecione no máximo ${MAXIMO_ANEXOS} arquivos.`);
+      return;
+    }
+    const grande = arquivos.find((a) => a.size > TAMANHO_MAXIMO);
+    if (grande) {
+      setErro(`O arquivo "${grande.name}" passa de 5 MB.`);
+      return;
+    }
+
     setEnviando(true);
     try {
-      await api('/chamados', {
+      const novo = await api('/chamados', {
         metodo: 'POST',
-        corpo: {
-          titulo,
-          descricao,
-          categoria_id: Number(categoriaId),
-          prioridade,
-        },
+        corpo: { titulo, descricao, categoria_id: Number(categoriaId), prioridade },
       });
-      navegar('/');
+
+      const falhas = [];
+      for (const arquivo of arquivos) {
+        try {
+          await enviarArquivo(`/chamados/${novo.id}/anexos`, arquivo);
+        } catch (e) {
+          falhas.push(`${arquivo.name} (${e.message})`);
+        }
+      }
+
+      if (falhas.length === 0) {
+        navegar(`/chamados/${novo.id}`);
+        return;
+      }
+      setCriado(novo.id);
+      setErro(`O chamado foi criado, mas estes anexos não foram enviados: ${falhas.join('; ')}`);
+      setEnviando(false);
     } catch (e) {
       setErro(e.message);
       setEnviando(false);
@@ -95,8 +122,26 @@ export default function NovoChamado() {
             </select>
           </label>
         </p>
+        <p>
+          <label>
+            Anexos (opcional: PNG, JPG, WEBP ou PDF, até 5 MB cada, no máximo 10)
+            <br />
+            <input
+              type="file"
+              multiple
+              accept=".png,.jpg,.jpeg,.webp,.pdf"
+              onChange={(e) => setArquivos(Array.from(e.target.files))}
+            />
+          </label>
+        </p>
         {erro && <p role="alert">{erro}</p>}
-        <button type="submit" disabled={enviando}>
+        {criado && (
+          <p>
+            <Link to={`/chamados/${criado}`}>Abrir o chamado criado</Link> para tentar anexar de
+            novo.
+          </p>
+        )}
+        <button type="submit" disabled={enviando || criado !== null}>
           {enviando ? 'Enviando...' : 'Abrir chamado'}
         </button>
       </form>
