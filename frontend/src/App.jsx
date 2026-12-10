@@ -3,6 +3,7 @@ import RotaProtegida from './auth/RotaProtegida';
 import { useAuth } from './auth/contexto';
 import Chamados from './paginas/Chamados';
 import Login from './paginas/Login';
+import NovoChamado from './paginas/NovoChamado';
 
 export default function App() {
   const { usuario, sair } = useAuth();
@@ -18,8 +19,8 @@ export default function App() {
       <nav>
         {usuario ? (
           <>
-            <Link to="/">Chamados</Link> | <span>{usuario.nome}</span> |{' '}
-            <button onClick={aoSair}>Sair</button>
+            <Link to="/">Chamados</Link> | <Link to="/novo">Abrir chamado</Link> |{' '}
+            <span>{usuario.nome}</span> | <button onClick={aoSair}>Sair</button>
           </>
         ) : (
           <Link to="/entrar">Entrar</Link>
@@ -28,6 +29,7 @@ export default function App() {
       <Routes>
         <Route element={<RotaProtegida />}>
           <Route path="/" element={<Chamados />} />
+          <Route path="/novo" element={<NovoChamado />} />
         </Route>
         <Route path="/entrar" element={<Login />} />
         <Route path="*" element={<p>Página não encontrada.</p>} />
