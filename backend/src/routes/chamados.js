@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { autenticar, exigirPerfil } = require('../middleware/autenticar');
-
+const { podeVerChamado } = require('../permissoes');
 const router = express.Router();
 
 const PRAZO_EM_DIAS = { alta: 1, media: 3, baixa: 7 };
@@ -311,6 +311,60 @@ router.patch('/:id/reabrir', autenticar, exigirPerfil('solicitante'), async (req
     res.status(500).json({ mensagem: 'Erro ao reabrir o chamado.' });
   } finally {
     conexao.release();
+  }
+});
+router.get('/:id', autenticar, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ mensagem: 'Chamado inválido.' });
+  }
+
+  try {
+    if (!(await podeVerChamado(id, req.usuario))) {
+      return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+    }
+
+    const [chamados] = await pool.query(
+      `SELECT c.id, c.titulo, c.descricao, c.status, c.prioridade,
+              c.criado_em, c.prazo_limite, c.resolvido_em,
+              (c.status <> 'resolvido' AND c.prazo_limite < NOW()) AS atrasado,
+              cat.nome AS categoria,
+              c.solicitante_id, sol.nome AS solicitante, st.nome AS setor,
+              c.tecnico_id, tec.nome AS tecnico
+         FROM chamados c
+         JOIN categorias cat ON cat.id = c.categoria_id
+         JOIN usuarios sol ON sol.id = c.solicitante_id
+         JOIN setores st ON st.id = sol.setor_id
+         LEFT JOIN usuarios tec ON tec.id = c.tecnico_id
+        WHERE c.id = ?`,
+      [id]
+    );
+    if (chamados.length === 0) {
+      return res.status(404).json({ mensagem: 'Chamado não encontrado.' });
+    }
+
+    const [avaliacoes] = await pool.query(
+      'SELECT nota, comentario, criado_em FROM avaliacoes WHERE chamado_id = ?',
+      [id]
+    );
+    const [historico] = await pool.query(
+      `SELECT h.acao, h.criado_em, u.nome AS autor
+         FROM historico h
+         JOIN usuarios u ON u.id = h.usuario_id
+        WHERE h.chamado_id = ?
+        ORDER BY h.criado_em, h.id`,
+      [id]
+    );
+
+    res.json({
+      ...chamados[0],
+      atrasado: Boolean(chamados[0].atrasado),
+      avaliacao: avaliacoes[0] || null,
+      historico,
+    });
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ mensagem: 'Erro ao buscar o chamado.' });
   }
 });
 module.exports = router;

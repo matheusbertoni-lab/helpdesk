@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/contexto';
 
@@ -81,7 +82,9 @@ export default function Chamados() {
             {chamados.map((c) => (
               <tr key={c.id}>
                 <td>{c.id}</td>
-                <td>{c.titulo}</td>
+                <td>
+                  <Link to={`/chamados/${c.id}`}>{c.titulo}</Link>
+                </td>
                 <td>{c.categoria}</td>
                 <td>{ROTULO_PRIORIDADE[c.prioridade]}</td>
                 <td>{ROTULO_STATUS[c.status]}</td>
