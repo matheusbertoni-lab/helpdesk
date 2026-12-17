@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom'; 
 import { useAuth } from '../auth/contexto';
-
 export default function Login() {
   const { usuario, entrar } = useAuth();
   const local = useLocation();
@@ -59,6 +58,9 @@ export default function Login() {
           {enviando ? 'Entrando...' : 'Entrar'}
         </button>
       </form>
+            <p>
+        Não tem conta? <Link to="/cadastrar">Cadastre-se</Link>
+      </p>
     </main>
   );
 }

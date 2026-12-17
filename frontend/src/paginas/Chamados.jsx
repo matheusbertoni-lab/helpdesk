@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth/contexto';
-
-const ROTULO_STATUS = {
-  aberto: 'Aberto',
-  em_atendimento: 'Em atendimento',
-  resolvido: 'Resolvido',
-};
-const ROTULO_PRIORIDADE = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+import { EtiquetaPrioridade, EtiquetaStatus } from '../componentes/Etiquetas';
 
 function formatarData(texto) {
   return new Date(texto).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -65,7 +59,7 @@ export default function Chamados() {
       {chamados && chamados.length === 0 && <p>Nenhum chamado por aqui.</p>}
 
       {chamados && chamados.length > 0 && (
-        <table border="1" cellPadding="6">
+        <table>
           <thead>
             <tr>
               <th>#</th>
@@ -86,11 +80,15 @@ export default function Chamados() {
                   <Link to={`/chamados/${c.id}`}>{c.titulo}</Link>
                 </td>
                 <td>{c.categoria}</td>
-                <td>{ROTULO_PRIORIDADE[c.prioridade]}</td>
-                <td>{ROTULO_STATUS[c.status]}</td>
+                <td>
+                  <EtiquetaPrioridade prioridade={c.prioridade} />
+                </td>
+                <td>
+                  <EtiquetaStatus status={c.status} />
+                </td>
                 <td>
                   {formatarData(c.prazo_limite)}
-                  {c.atrasado && ' (atrasado)'}
+                  {c.atrasado && <span className="etiqueta atrasado">atrasado</span>}
                 </td>
                 {ehEquipe && <td>{c.solicitante}</td>}
                 {ehEquipe && <td>{c.tecnico || '—'}</td>}
