@@ -24,7 +24,7 @@ export default function Login() {
   }
 
   return (
-    <main>
+    <main className="auth">
       <h1>Entrar</h1>
       <form onSubmit={aoEnviar}>
         <p>

@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, baixarArquivo, enviarArquivo } from '../api';
 import { useAuth } from '../auth/contexto';
-
-const ROTULO_STATUS = {
-  aberto: 'Aberto',
-  em_atendimento: 'Em atendimento',
-  resolvido: 'Resolvido',
-};
-const ROTULO_PRIORIDADE = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+import { EtiquetaPrioridade, EtiquetaStatus } from '../componentes/Etiquetas';
 
 function formatarData(texto) {
   return new Date(texto).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
@@ -115,8 +109,9 @@ export default function DetalheChamado() {
         #{chamado.id} {chamado.titulo}
       </h1>
       <p>
-        <strong>Status:</strong> {ROTULO_STATUS[chamado.status]} | <strong>Prioridade:</strong>{' '}
-        {ROTULO_PRIORIDADE[chamado.prioridade]} | <strong>Categoria:</strong> {chamado.categoria}
+        <strong>Status:</strong> <EtiquetaStatus status={chamado.status} /> |{' '}
+        <strong>Prioridade:</strong> <EtiquetaPrioridade prioridade={chamado.prioridade} /> |{' '}
+        <strong>Categoria:</strong> {chamado.categoria}
       </p>
       <p>
         <strong>Solicitante:</strong> {chamado.solicitante} ({chamado.setor}) |{' '}
@@ -125,7 +120,7 @@ export default function DetalheChamado() {
       <p>
         <strong>Aberto em:</strong> {formatarData(chamado.criado_em)} | <strong>Prazo:</strong>{' '}
         {formatarData(chamado.prazo_limite)}
-        {chamado.atrasado && ' (atrasado)'}
+        {chamado.atrasado && <span className="etiqueta atrasado">atrasado</span>}
         {chamado.resolvido_em && (
           <>
             {' '}
@@ -290,7 +285,7 @@ export default function DetalheChamado() {
       <h2>Conversa</h2>
       {comentarios.length === 0 && <p>Nenhum comentário ainda.</p>}
       {comentarios.map((c) => (
-        <div key={c.id} style={{ marginBottom: '1rem' }}>
+        <div key={c.id} className="comentario">
           <strong>{c.autor}</strong> ({c.perfil_autor}) em {formatarData(c.criado_em)}
           <div style={{ whiteSpace: 'pre-wrap' }}>{c.texto}</div>
         </div>
