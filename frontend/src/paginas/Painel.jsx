@@ -1,6 +1,32 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
+function Cartao({ titulo, valor, destaque }) {
+  return (
+    <div className={`cartao-numero${destaque ? ' destaque' : ''}`}>
+      <span className="valor">{valor}</span>
+      <span className="rotulo">{titulo}</span>
+    </div>
+  );
+}
+
+function Barras({ itens }) {
+  const maior = Math.max(1, ...itens.map((i) => i.total));
+  return (
+    <div className="barras">
+      {itens.map((i) => (
+        <div key={i.nome} className="barra-linha">
+          <span>{i.nome}</span>
+          <div className="barra-trilho">
+            <div className="barra-preenchimento" style={{ width: `${(i.total / maior) * 100}%` }} />
+          </div>
+          <span className="barra-valor">{i.total}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Painel() {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
@@ -20,49 +46,36 @@ export default function Painel() {
   }
   if (!dados) return <main>Carregando...</main>;
 
-  const horas = dados.tempoMedioResolucaoHoras;
-
   return (
     <main>
       <h1>Painel</h1>
-      <p>
-        <strong>Total de chamados:</strong> {dados.total} | <strong>Atrasados:</strong>{' '}
-        {dados.atrasados}
-      </p>
 
-      <h2>Por status</h2>
-      <ul>
-        <li>Abertos: {dados.porStatus.aberto}</li>
-        <li>Em atendimento: {dados.porStatus.em_atendimento}</li>
-        <li>Resolvidos: {dados.porStatus.resolvido}</li>
-      </ul>
+      <div className="grade-numeros">
+        <Cartao titulo="Total de chamados" valor={dados.total} />
+        <Cartao titulo="Abertos" valor={dados.porStatus.aberto} />
+        <Cartao titulo="Em atendimento" valor={dados.porStatus.em_atendimento} />
+        <Cartao titulo="Resolvidos" valor={dados.porStatus.resolvido} />
+        <Cartao titulo="Atrasados" valor={dados.atrasados} destaque={dados.atrasados > 0} />
+        <Cartao titulo="Tempo médio (horas)" valor={dados.tempoMedioResolucaoHoras ?? '—'} />
+        <Cartao titulo="Nota média" valor={dados.avaliacoes.notaMedia ?? '—'} />
+        <Cartao titulo="Avaliações" valor={dados.avaliacoes.total} />
+      </div>
 
       <h2>Por prioridade</h2>
-      <ul>
-        <li>Alta: {dados.porPrioridade.alta}</li>
-        <li>Média: {dados.porPrioridade.media}</li>
-        <li>Baixa: {dados.porPrioridade.baixa}</li>
-      </ul>
+      <Barras
+        itens={[
+          { nome: 'Alta', total: dados.porPrioridade.alta },
+          { nome: 'Média', total: dados.porPrioridade.media },
+          { nome: 'Baixa', total: dados.porPrioridade.baixa },
+        ]}
+      />
 
       <h2>Por categoria</h2>
       {dados.porCategoria.length === 0 ? (
         <p>Nenhum chamado ainda.</p>
       ) : (
-        <ul>
-          {dados.porCategoria.map((c) => (
-            <li key={c.categoria}>
-              {c.categoria}: {c.total}
-            </li>
-          ))}
-        </ul>
+        <Barras itens={dados.porCategoria.map((c) => ({ nome: c.categoria, total: c.total }))} />
       )}
-
-      <h2>Atendimento</h2>
-      <p>Tempo médio de resolução: {horas === null ? 'sem dados' : `${horas} h`}</p>
-      <p>
-        Avaliações recebidas: {dados.avaliacoes.total}
-        {dados.avaliacoes.notaMedia !== null && ` | Nota média: ${dados.avaliacoes.notaMedia}`}
-      </p>
     </main>
   );
 }
